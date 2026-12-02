@@ -50,7 +50,7 @@ Cursor: Settings -> MCP -> add the JSON above, or install the plugin from the ma
 1. Repo is private now. Re-run the sanitization grep in section 8 and the full test suite. Make the repo public only after the owner reviews README and risks.
 2. Add `<!-- mcp-name: io.github.chewbaccaroars/domain-gate -->` on its own line in README.md (the official registry verifies PyPI ownership by reading it).
 3. `python -m build && twine upload dist/*` to PyPI (needs the owner's PyPI account/token; **never** put the token in the repo or in chat).
-4. Tag `v3.0.0`, create the GitHub release, add CI badge. The Actions workflow is currently in `docs/github-actions-ci.yml` because the token used to push this repo lacks the `workflow` scope; copy it to `.github/workflows/ci.yml` with a token that has that scope before relying on CI.
+4. Tag `v3.0.0`, create the GitHub release, add CI badge. The Actions workflow lives at `.github/workflows/ci.yml`.
 5. Record the demo GIF; add a social preview image (1280x640).
 6. Enable GitHub Security Advisories and Discussions; keep Issues on (false-positive template exists).
 7. Dry-run the install on a clean machine: `uvx --from "domain-gate[mcp]" domain-gate-mcp` must start and list two tools.
