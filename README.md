@@ -3,7 +3,7 @@
 <!-- mcp-name: io.github.chewbaccaroars/domain-gate -->
 
 [![PyPI version](https://img.shields.io/pypi/v/domain-gate)](https://pypi.org/project/domain-gate/)
-[![Python versions](https://img.shields.io/pypi/pyversions/domain-gate)](https://pypi.org/project/domain-gate/)
+[![Python versions](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2FChewbaccaRoars%2Fdomain-gate%2Fmain%2Fpyproject.toml&label=python)](https://pypi.org/project/domain-gate/)
 [![tests](https://github.com/ChewbaccaRoars/domain-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/ChewbaccaRoars/domain-gate/actions/workflows/ci.yml)
 
 **Before you (or your AI agent) buy from a store you've never heard of, check the domain.**

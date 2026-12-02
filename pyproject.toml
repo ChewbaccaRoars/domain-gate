@@ -12,6 +12,17 @@ license = "MIT"
 license-files = ["LICENSE", "NOTICE-PSL.md"]
 authors = [{name = "ChewbaccaRoars"}]
 keywords = ["scam", "fake-store", "domain-age", "rdap", "whois", "mcp", "model-context-protocol", "fraud", "e-commerce"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Environment :: Console",
+    "Topic :: Security",
+]
 dependencies = ["dnspython>=2.6"]
 
 [project.urls]
