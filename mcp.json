@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "domain-gate": {
+      "command": "uvx",
+      "args": ["--from", "domain-gate[mcp]", "domain-gate-mcp"]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+include DISCLAIMER.md
+include CHANGELOG.md
+include SECURITY.md
+include LICENSE
+include NOTICE-PSL.md
+include pyproject.toml
+include requirements.txt
+recursive-include tests *.py *.json
+global-exclude *.py[cod]
+global-exclude __pycache__

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.chewbaccaroars/domain-gate",
+  "title": "Domain Gate",
+  "description": "Advisory domain signals for an online store: registration age, TLS, SPF/DMARC. Not a scam verdict.",
+  "repository": { "url": "https://github.com/ChewbaccaRoars/domain-gate", "source": "github" },
+  "version": "3.0.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "domain-gate",
+      "version": "3.0.0",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}

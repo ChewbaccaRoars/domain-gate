@@ -1,0 +1,12 @@
+{
+  "name": "domain-gate",
+  "description": "Advisory domain signals for an online store (registration age, TLS, mail-auth). MCP server plus an agent skill. Not a scam verdict.",
+  "version": "3.0.0",
+  "author": { "name": "ChewbaccaRoars" },
+  "homepage": "https://github.com/ChewbaccaRoars/domain-gate",
+  "repository": "https://github.com/ChewbaccaRoars/domain-gate",
+  "license": "MIT",
+  "keywords": ["scam", "fake-store", "shopping", "domain-age", "rdap", "mcp"],
+  "skills": "skills",
+  "mcpServers": "mcp.json"
+}

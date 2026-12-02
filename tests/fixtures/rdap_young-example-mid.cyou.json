@@ -1,0 +1,107 @@
+{
+  "objectClassName": "domain",
+  "handle": "EXAMPLE-MID-CYOU",
+  "ldhName": "young-example-mid.cyou",
+  "status": [
+    "active"
+  ],
+  "entities": [
+    {
+      "objectClassName": "entity",
+      "handle": "EXAMPLE-REGISTRAR",
+      "roles": [
+        "registrar"
+      ],
+      "vcardArray": [
+        "vcard",
+        [
+          [
+            "version",
+            {},
+            "text",
+            "4.0"
+          ],
+          [
+            "fn",
+            {},
+            "text",
+            "Example Registrar"
+          ]
+        ]
+      ],
+      "entities": [
+        {
+          "objectClassName": "entity",
+          "roles": [
+            "abuse"
+          ],
+          "vcardArray": [
+            "vcard",
+            [
+              [
+                "version",
+                {},
+                "text",
+                "4.0"
+              ],
+              [
+                "fn",
+                {},
+                "text",
+                "Abuse Contact"
+              ],
+              [
+                "email",
+                {},
+                "text",
+                "abuse@example.com"
+              ]
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "eventAction": "registration",
+      "eventDate": "2026-07-16T04:56:23.0Z"
+    },
+    {
+      "eventAction": "expiration",
+      "eventDate": "2027-07-16T23:59:59.0Z"
+    },
+    {
+      "eventAction": "last update of RDAP database",
+      "eventDate": "2026-11-30T18:49:15.0Z"
+    },
+    {
+      "eventAction": "last changed",
+      "eventDate": "2026-07-21T04:57:10.0Z"
+    }
+  ],
+  "nameservers": [
+    {
+      "objectClassName": "nameserver",
+      "ldhName": "ns1.example.net"
+    },
+    {
+      "objectClassName": "nameserver",
+      "ldhName": "ns2.example.net"
+    }
+  ],
+  "secureDNS": {
+    "delegationSigned": false
+  },
+  "rdapConformance": [
+    "rdap_level_0"
+  ],
+  "notices": [
+    {
+      "title": "Synthetic fixture",
+      "description": [
+        "This is a synthetic RDAP document for offline tests. It is not a live registry record."
+      ]
+    }
+  ]
+}
