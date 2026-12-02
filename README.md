@@ -2,6 +2,10 @@
 
 <!-- mcp-name: io.github.chewbaccaroars/domain-gate -->
 
+[![PyPI version](https://img.shields.io/pypi/v/domain-gate)](https://pypi.org/project/domain-gate/)
+[![Python versions](https://img.shields.io/pypi/pyversions/domain-gate)](https://pypi.org/project/domain-gate/)
+[![tests](https://github.com/ChewbaccaRoars/domain-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/ChewbaccaRoars/domain-gate/actions/workflows/ci.yml)
+
 **Before you (or your AI agent) buy from a store you've never heard of, check the domain.**
 
 Domain Gate is a CLI and an [MCP](https://modelcontextprotocol.io/) server that looks at the *domain* behind an online store: how old the registration is, whether TLS works, and whether the name publishes SPF and DMARC. It is meant to sit in front of a price comparison or a shopping agent: skip or flag a shop whose domain looks newly stood up or poorly authenticated, then let a human decide what to do with the price.
