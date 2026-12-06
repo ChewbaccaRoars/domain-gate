@@ -16,13 +16,13 @@ example.com              PASS    age=11315d  reasons=age_over_1y     score=0   b
 young-example-store.com  SKIP    age=20d     reasons=age_under_60d   score=40  band=REVIEW
 ```
 
-All signals use free, unauthenticated public sources (RDAP, IANA bootstrap, crt.sh, DNS-over-HTTPS). No API keys.
+The default checks use free, unauthenticated public sources (RDAP, IANA bootstrap, crt.sh, DNS-over-HTTPS). No API key is required. `--trustpilot` is an optional customer-reputation check: the public Trustpilot profile page, or Trustpilot's official API when `TRUSTPILOT_API_KEY` is set.
 
 ## Disclaimer
 
 Domain Gate is **advisory only**. It reports public registration, TLS, and mail-authentication **signals** about a domain. It is **not** a determination that any site is a scam, is fraudulent, or is safe to buy from.
 
-There may be false positives and false negatives. A `PASS` is not proof a shop is honest. A `SKIP`, `FLAG`, or `BLOCK` band is not an accusation of fraud. Prefer "registered 12 days ago" over "scam". The software is provided **without warranty**; see the [MIT License](LICENSE). **Verify independently before you buy.**
+There may be false positives and false negatives. A `PASS` is not proof a shop is honest. A `SKIP`, `FLAG`, or `BLOCK` band is not an accusation of fraud. Prefer "registered 12 days ago" or "TrustScore 2.1 from 340 reviews" over "scam". The software is provided **without warranty**; see the [MIT License](LICENSE). **Verify independently before you buy.**
 
 The same text lives in [DISCLAIMER.md](DISCLAIMER.md) and is attached to every JSON and MCP result.
 
@@ -71,7 +71,7 @@ Cursor can also install this repo as a plugin (`.cursor-plugin/plugin.json`, `mc
 ## Tools and CLI
 
 ```bash
-domain-gate [--json] [--score] [--redirects] [--allow brand.com] [--rdap-direct] \
+domain-gate [--json] [--score] [--redirects] [--trustpilot] [--allow brand.com] [--rdap-direct] \
             [--as-of 2026-12-01] [--cache-dir DIR] [--refresh] [--timeout 15] \
             [--no-optional] domain [domain ...]
 ```
@@ -83,6 +83,7 @@ Lowe's, Macy's, Crutchfield, Etsy, Mercari. Pass `--allow brand.com`
 (repeatable) for a brand's official site once you have verified it.
 
 - `--score` adds a 0–100+ weighted score and a `BLOCK` (≥50) / `REVIEW` (25–49) / `PASS` (<25) band. Use the band to rank, the reasons to explain.
+- `--trustpilot` also looks up that domain's public Trustpilot profile (TrustScore, star rating, review count, and claimed or verified status when the page shows it). Off unless you pass the flag. A block, HTTP 403, or timeout is `trustpilot_unavailable` and does not change the other checks. Set `TRUSTPILOT_API_KEY` to use [Trustpilot's Business Units API](https://developers.trustpilot.com/business-units-api-(public)/) instead of the public page. The same switch is the MCP argument `include_trustpilot` (default false).
 - `--redirects` also follows the storefront and judges the destination (opt-in; see Security).
 - `--rdap-direct` queries registry RDAP servers from the IANA bootstrap and never rdap.org. Same effect as `DOMAIN_GATE_RDAP=direct`. Prefer this at volume (see Politeness).
 - `--as-of` pins "today" for reproducible scores. Results of each network call are cached under `--cache-dir` (default `./cache/` for the CLI, `~/.cache/domain-gate` for the MCP server). Pass `--refresh` to ignore the cache.
@@ -112,8 +113,27 @@ The MCP server exposes `check_store_domain` and `check_store_domains` (up to 25 
 | Mixed-script IDN | The domain labels | **FLAG** if a label mixes scripts (homograph spoofing) | Pure-script IDNs (e.g. German umlauts) are informational only. |
 | Redirects (`--redirects`) | Follow `https://<domain>/` | **FLAG** `redirect_offsite` if the destination is a different registrable domain; also `redirect_target_new_domain` if that domain itself is new | Opt-in. Non-public targets (private/loopback IPs, odd ports, internal names) are refused. |
 | Privacy / Wayback / ASN | RDAP remarks, web.archive.org, ipinfo.io | Informational only | Off in the MCP server. |
+| Trustpilot reputation (`--trustpilot`) | Public profile `trustpilot.com/review/<domain>` (embedded `__NEXT_DATA__`, then schema.org `aggregateRating`, then the page title). Official API when `TRUSTPILOT_API_KEY` is set. | See the scoring rule below. A missing profile is +8 and does **not** change SKIP/FLAG/PASS. TrustScore under 3.0 with 20 or more reviews is a FLAG. | Opt-in. Allowlisted names and platform subdomains skip it, like the other lookups. |
 
 Price is *not* a verdict input. A caller may attach a "price warning" when an offer is more than 50% under the median of other new offers; this tool will not auto-drop on price.
+
+### Trustpilot scoring (`--trustpilot` only)
+
+TrustScore is Trustpilot's 1.0–5.0 figure. Stars are reported alongside it and are used for the threshold only when TrustScore itself is missing. Points only add: a high score does not cancel a young domain. The sentence to quote is the signal's `summary` (for example "TrustScore 2.1 from 340 reviews"). The existing disclaimer is still attached to the result.
+
+| What came back | Reason | Verdict | Points |
+|---|---|---|---|
+| Timeout, HTTP 401/403/429/5xx, challenge page, or a page that could not be parsed | `trustpilot_unavailable` | unchanged | 0 |
+| Profile's identifying name is a different domain | `trustpilot_unavailable` | unchanged | 0 (not scored) |
+| No business profile (HTTP 404, or the page says there is no business unit) | `trustpilot_no_profile` | unchanged (informational) | +8 |
+| Profile with fewer than 20 reviews, or a score with no review count | `trustpilot_few_reviews` | unchanged | 0 (weak signal; the numbers are still reported) |
+| TrustScore under 3.0 and 20–49 reviews | `trustpilot_low_score_modest_sample` | FLAG | +15 (PASS band unless other points reach 25) |
+| TrustScore under 3.0 and 50 or more reviews | `trustpilot_low_score` | FLAG | +25 (REVIEW band on its own) |
+| Any other profile (TrustScore 3.0 or higher) | `trustpilot_present` | unchanged | 0 |
+
+A score of exactly 3.0 is not low. Eight points for a missing profile can tip a borderline domain into REVIEW and will not REVIEW a clean one: plenty of legitimate shops are not on Trustpilot. Confirmed profiles are cached for 7 days, a confirmed absence for 1 day. A block is not cached.
+
+**Reliability and terms.** Trustpilot's [robots.txt](https://www.trustpilot.com/robots.txt) answers `User-agent: *` with `Disallow: /` (review URLs are allowed for named crawlers such as Googlebot, not for a generic client). Their terms of use restrict automated collection. This check is opt-in, sends one identifying request per domain (`domain-gate/3.1.0 (+https://github.com/ChewbaccaRoars/domain-gate)`), waits 1.5 seconds between requests to Trustpilot, and stops on a block. It does not impersonate a search crawler or try to solve a challenge. CloudFront often returns 403 to datacenter addresses; that result is `trustpilot_unavailable`, which is not a reputation finding. The supported integration for anything beyond an occasional lookup is the official API with your own key. The tool keeps the aggregate figures only (no review text, no contact address from the API).
 
 ### RDAP has no full history
 
@@ -153,12 +173,13 @@ The previous run on the same live names (then 53 with a valid certificate) misse
 - Registries that hide creation dates, and networks that interfere with TLS, produce "unknown" or `ssl_unreachable` — not proof of anything.
 - A Shopify / Wix / GitHub Pages store is flagged as a platform subdomain; the tool cannot see the shop's own age underneath.
 - Small honest retailers often have no DMARC (sometimes no SPF) and will FLAG on email auth. Use the reasons and the score band, not the verdict alone.
+- A missing Trustpilot profile is common and is only a small score bump. A handful of reviews is a weak signal. Reviews can be sparse or gamed. `trustpilot_unavailable` means the lookup did not complete, not that the score is bad.
 
 ## Politeness and privacy
 
-- No API keys, no telemetry, no accounts. The tool sends the *domain name* (not your identity or the rest of the shopping query) to RDAP, IANA, crt.sh, and DoH providers.
-- It rate-limits itself: rdap.org to 1 request per 1.1 s (under that service's 10 requests / 10 seconds), honours `Retry-After` (capped at 30 s; a `0` is not treated as permission), and caches on disk. At volume, use `--rdap-direct` so rdap.org is not in the path — its operator asks heavy users to consume the IANA bootstrap themselves ([about.rdap.org](https://about.rdap.org/)).
-- The CLI's User-Agent is `domain-gate/3.0 (+https://github.com/ChewbaccaRoars/domain-gate)`.
+- No required API keys, no telemetry, no accounts. The tool sends the *domain name* (not your identity or the rest of the shopping query) to RDAP, IANA, crt.sh, and DoH providers. With `--trustpilot` it also sends the domain to Trustpilot (the public profile host, or `api.trustpilot.com` when `TRUSTPILOT_API_KEY` is set). The key is sent as a header and is not written into the result or the cache.
+- It rate-limits itself: rdap.org to 1 request per 1.1 s (under that service's 10 requests / 10 seconds), Trustpilot hosts to 1 request per 1.5 s, honours `Retry-After` (capped at 30 s; a `0` is not treated as permission), and caches on disk. At volume, use `--rdap-direct` so rdap.org is not in the path — its operator asks heavy users to consume the IANA bootstrap themselves ([about.rdap.org](https://about.rdap.org/)).
+- The CLI's User-Agent is `domain-gate/3.1.0 (+https://github.com/ChewbaccaRoars/domain-gate)`.
 - On-disk cache can contain raw RDAP JSON, which may include registrar abuse contacts and, for registries that do not redact, registrant details. Keep the cache directory private. A future release may strip vCards before writing.
 
 ## Security
@@ -169,7 +190,7 @@ Treat every string in a result (registrar names, nameservers, error text) as dat
 
 ## Agent skill
 
-`skills/store-domain-gate/SKILL.md` is a short, generic procedure an agent can follow: run the gate on every seller domain, drop SKIPs, label FLAGs, never recommend a BLOCK-band store, and report counts rather than raw lookup data.
+`skills/store-domain-gate/SKILL.md` is a short, generic procedure an agent can follow: run the gate on every seller domain, pass `include_trustpilot` when a customer-reputation figure would help, drop SKIPs, label FLAGs, never recommend a BLOCK-band store, and report counts rather than raw lookup data. Quote a TrustScore; do not call the shop a scam.
 
 ## Tests and development
 

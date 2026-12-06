@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.0
+Optional Trustpilot reputation check. Off unless asked: CLI `--trustpilot`, MCP `include_trustpilot` (default false).
+
+- Looks up `trustpilot.com/review/<domain>` and reports whether a business profile exists, TrustScore, star rating, review count, and claimed or verified status when the page shows them. Parsing order: embedded `__NEXT_DATA__` business unit, then schema.org `aggregateRating` on the reviewed business (Trustpilot's own publisher node is ignored), then the page-title "rated … with N / 5" pattern.
+- When `TRUSTPILOT_API_KEY` is set, uses Trustpilot's documented Business Units API (`/v1/business-units/find`, then `profileinfo` for `isClaimed`) and does not fetch the HTML page. The key is a header, not a result field. Contact details from `profileinfo` are dropped.
+- A timeout, HTTP 403, challenge page, or unparsed page is `trustpilot_unavailable` with 0 points. It cannot fail the registration, TLS, or mail-auth checks. A confirmed absence is `trustpilot_no_profile` at +8 (informational: the SKIP/FLAG/PASS verdict does not change). Fewer than 20 reviews score 0. TrustScore under 3.0 with 20–49 reviews is a FLAG at +15; with 50 or more reviews it is a FLAG at +25, which is the REVIEW band on its own. A score of 3.0 or higher adds nothing. Points only add.
+- Politeness: identifying User-Agent, 1.5 s between Trustpilot requests, 12 s timeout, no retry of a block, no crawler impersonation. Confirmed profiles cache for 7 days, a confirmed absence for 1 day, a block is not cached.
+- Trustpilot's robots.txt disallows generic clients, and their terms restrict automated collection. The public-page path is a best-effort opt-in with that caveat; the API is the supported path. Datacenter clients often receive HTTP 403, which this check reports as unavailable.
+
 ## 3.0.0
 Hardening release. Every item below has tests (offline; 199 at release) and most were checked by mutation (break the fix, watch the test fail).
 

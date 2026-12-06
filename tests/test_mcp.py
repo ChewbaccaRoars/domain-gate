@@ -15,9 +15,11 @@ from tests.test_hardening import _old_rdap
 def _fake_gate(monkeypatch, domain="oldshop.com"):
     data = {**_old_rdap(domain, "2005-01-01"), **_good_email(domain), "crtsh": {"default": _old_crtsh()}}
 
-    def make(brand_site, redirects):
+    def make(brand_site, redirects, trustpilot=False):
         allow = [brand_site] if brand_site else []
-        return dg.DomainGate(fetcher=FakeFetcher(data), now=NOW, optional=False, allow=allow)
+        return dg.DomainGate(
+            fetcher=FakeFetcher(data), now=NOW, optional=False, allow=allow, trustpilot=trustpilot,
+        )
 
     monkeypatch.setattr(srv, "_gate", make)
 

@@ -1,0 +1,24 @@
+{
+  "id": "507f191e810c19729de860ea",
+  "displayName": "Example Refurb",
+  "name": {
+    "identifying": "example-refurb.com",
+    "referring": ["example-refurb.com", "www.example-refurb.com"]
+  },
+  "websiteUrl": "https://example-refurb.com",
+  "country": "US",
+  "numberOfReviews": {
+    "total": 88,
+    "usedForTrustScoreCalculation": 80,
+    "oneStar": 2,
+    "twoStars": 3,
+    "threeStars": 8,
+    "fourStars": 25,
+    "fiveStars": 50
+  },
+  "status": "active",
+  "score": {
+    "trustScore": 4.4,
+    "stars": 4.5
+  }
+}

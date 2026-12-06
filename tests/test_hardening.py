@@ -134,7 +134,7 @@ class _Resp:
         self.status = status
         self._body = body
 
-    def read(self):
+    def read(self, n=-1):
         return self._body
 
     def __enter__(self):

@@ -3,9 +3,10 @@
 
 Classify shop domains as SKIP, FLAG, or PASS using free public signals:
 domain age (RDAP), recent early-life registration changes, live TLS and
-first-certificate timing, and SPF/DMARC. Results are advisory signals
-about a domain, not a determination that any site is a scam. See
-README.md, DISCLAIMER.md, and the MIT License.
+first-certificate timing, and SPF/DMARC. An optional Trustpilot reputation
+check (``--trustpilot``) can add TrustScore and review count. Results are
+advisory signals about a domain, not a determination that any site is a
+scam. See README.md, DISCLAIMER.md, and the MIT License.
 """
 from __future__ import annotations
 
@@ -34,8 +35,9 @@ except ImportError:  # pragma: no cover - optional at runtime if DNS is stubbed
     dns = None  # type: ignore
 
 import domain_gate_psl as _psl
+import domain_gate_trustpilot as _tp
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 # --- thresholds (days) -------------------------------------------------------
 AGE_SKIP_DAYS = 60
@@ -51,7 +53,7 @@ DEFAULT_TIMEOUT = 15.0
 CRTSH_TIMEOUT = 20.0
 # Extra crt.sh attempts after a 429/5xx/timeout (backoff 1.5s, 3s).
 CRTSH_RETRIES = 2
-USER_AGENT = "domain-gate/3.0 (+https://github.com/ChewbaccaRoars/domain-gate)"
+USER_AGENT = f"domain-gate/{__version__} (+https://github.com/ChewbaccaRoars/domain-gate)"
 
 DISCLAIMER = (
     "Advisory only. This result reports public registration, TLS, and "
@@ -180,8 +182,16 @@ WHOIS_SERVERS = {
 IANA_RDAP_BOOTSTRAP = "https://data.iana.org/rdap/dns.json"
 
 # Seconds between requests per host. rdap.org: 10 requests / 10 seconds.
-HOST_MIN_INTERVAL = {"rdap.org": 1.1, "crt.sh": 1.0, "web.archive.org": 0.5, "ipinfo.io": 1.0,
-                     "rdap.gmoregistry.net": 2.0}  # .shop: 429s quickly
+HOST_MIN_INTERVAL = {
+    "rdap.org": 1.1,
+    "crt.sh": 1.0,
+    "web.archive.org": 0.5,
+    "ipinfo.io": 1.0,
+    "rdap.gmoregistry.net": 2.0,  # .shop: 429s quickly
+    "www.trustpilot.com": _tp.TRUSTPILOT_MIN_INTERVAL,
+    "trustpilot.com": _tp.TRUSTPILOT_MIN_INTERVAL,
+    "api.trustpilot.com": _tp.TRUSTPILOT_MIN_INTERVAL,
+}
 RDAP_HOST_DEFAULT_INTERVAL = 0.6
 # Longest Retry-After we will sleep through before giving up on a request.
 MAX_RETRY_AFTER = 30.0
@@ -725,6 +735,14 @@ def cache_ttl_seconds(kind: str, rec: Any) -> float:
         return 6 * HOUR
     if kind in ("wayback", "ipinfo"):
         return 7 * DAY
+    if kind == "trustpilot":
+        # A block is not reused. A confirmed absence expires in a day (a shop
+        # can create a profile). A parsed profile is stable for a week.
+        if rec.get("unavailable") or rec.get("profile_found") is None:
+            return 0.0
+        if rec.get("profile_found") is False:
+            return DAY
+        return 7 * DAY
     return DAY
 
 
@@ -786,22 +804,41 @@ class Fetcher:
         self.stats.cache_writes += 1
         return body
 
-    def get_bytes(self, url: str, timeout: Optional[float] = None) -> tuple[int, bytes, str]:
+    def get_bytes(
+        self,
+        url: str,
+        timeout: Optional[float] = None,
+        headers: Optional[dict[str, str]] = None,
+        max_bytes: Optional[int] = None,
+    ) -> tuple[int, bytes, str]:
         """Return (status, body, error_string). 0 status means transport failure.
 
         A 429/503 carrying ``Retry-After`` leaves ``retry_after=<seconds>`` in
-        the error string (see ``parse_retry_after``).
+        the error string (see ``parse_retry_after``). ``headers`` replaces
+        Accept or adds a header such as an API key. ``max_bytes`` caps the read.
         """
         self.stats.http_gets += 1
         self._throttle(url)
-        req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/rdap+json, application/json, text/plain, */*"})
+        hdrs = {
+            "User-Agent": USER_AGENT,
+            "Accept": "application/rdap+json, application/json, text/plain, */*",
+        }
+        if headers:
+            hdrs.update({key: value for key, value in headers.items() if value})
+        req = Request(url, headers=hdrs)
+
+        def _read(stream: Any) -> bytes:
+            if max_bytes:
+                return stream.read(max_bytes)
+            return stream.read()
+
         try:
             with urlopen(req, timeout=timeout or self.timeout) as resp:
-                body = resp.read()
+                body = _read(resp)
                 return int(getattr(resp, "status", 200) or 200), body, ""
         except HTTPError as exc:
             try:
-                body = exc.read()
+                body = _read(exc)
             except Exception:
                 body = b""
             err = str(exc)
@@ -858,6 +895,11 @@ class Fetcher:
         else:
             record["body"] = None
         return self._store(kind, key, record)
+
+    def lookup_trustpilot(self, domain: str, timeout: Optional[float] = None) -> dict[str, Any]:
+        """Trustpilot profile for ``domain``. Never raises. See domain_gate_trustpilot."""
+        limit = self.timeout if timeout is None else timeout
+        return _tp.lookup_trustpilot(self, domain, min(limit, _tp.TRUSTPILOT_TIMEOUT))
 
     def whois_query(self, server: str, query: str, timeout: Optional[float] = None) -> tuple[str, str]:
         """Query a port-43 WHOIS server. Returns (text, error)."""
@@ -1817,7 +1859,8 @@ class GateResult:
         reasons = ",".join(self.reasons) if self.reasons else "-"
         registrar = self.registrar.replace(" ", "_") if self.registrar else "-"
         ns = ",".join(self.nameservers[:4]) if self.nameservers else "-"
-        return f"{self.domain}\t{self.verdict}\t{age}\treasons={reasons}\tregistrar={registrar}\tns={ns}"
+        line = f"{self.domain}\t{self.verdict}\t{age}\treasons={reasons}\tregistrar={registrar}\tns={ns}"
+        return line + _tp.compact_suffix(self.signals)
 
 
 def result_payload(result: "GateResult", score: bool = False) -> dict[str, Any]:
@@ -1898,6 +1941,10 @@ SCORE_WEIGHTS = {
     # v3 additions
     "platform_subdomain": 25, "idn_mixed_script": 20,
     "redirect_offsite": 10, "redirect_target_new_domain": 25,
+    # Opt-in Trustpilot. no_profile is informational (+8, verdict unchanged).
+    # A low TrustScore is a flag; weights differ by review count. See
+    # domain_gate_trustpilot. Under 20 reviews scores 0 and is not listed here.
+    **_tp.TRUSTPILOT_POINTS,
 }
 SSL_REASONS = {"ssl_invalid", "ssl_missing", "ssl_expired", "ssl_missing_or_invalid", "ssl_unreachable"}
 BLOCK_AT = 50
@@ -1933,7 +1980,10 @@ def score_result(res: "GateResult") -> dict[str, Any]:
     registry policy (``age_unavailable_tld``) is 0 so legitimate shops on
     .au / .jp / .de style registries are not penalised for the registry's
     silence. Dead-host TLS failures are reported separately so a caller can
-    exclude them (``score_excluding_dead_ssl``).
+    exclude them (``score_excluding_dead_ssl``). Opt-in Trustpilot points
+    are included: a missing profile is +8 even though it is informational,
+    and a low TrustScore is weighted by review count (see
+    ``domain_gate_trustpilot``). ``trustpilot_unavailable`` adds nothing.
     """
     sigs = res.signals or []
     if any(x.get("reason") == "allowlist" for x in sigs):
@@ -1949,7 +1999,9 @@ def score_result(res: "GateResult") -> dict[str, Any]:
     ssl_pts = 0
     for x in sigs:
         reason = x.get("reason") or ""
-        if x.get("level") in ("flag", "skip") and reason in SCORE_WEIGHTS:
+        level = x.get("level") or ""
+        scored = level in ("flag", "skip") or (level == "info" and reason in _tp.TRUSTPILOT_INFO_REASONS)
+        if scored and reason in SCORE_WEIGHTS:
             w = SCORE_WEIGHTS[reason]
             total += w
             if reason in SSL_REASONS:
@@ -1980,6 +2032,7 @@ class DomainGate:
         now: Optional[datetime] = None,
         optional: bool = True,
         redirects: bool = False,
+        trustpilot: bool = False,
         _depth: int = 0,
     ):
         cache = DiskCache(Path(cache_dir) if cache_dir else None)
@@ -1987,6 +2040,7 @@ class DomainGate:
         self.allow = [registrable(a) for a in (allow or []) if a]
         self._fixed_now = utcnow(now) if now is not None else None
         self.optional = optional
+        self.trustpilot = trustpilot
         self.timeout = timeout
         self.allow_private_redirects = False  # tests only: lets redirects hit a local server
         self.redirects = redirects
@@ -2209,6 +2263,9 @@ class DomainGate:
             dkim_by_sel[sel] = self.fetcher.dns_txt(f"{sel}._domainkey.{domain}")
         signals.extend(email_auth_signals(spf_txt, dmarc_txt, dkim_by_sel))
 
+        if self.trustpilot:
+            signals.append(self._trustpilot_signal(domain))
+
         if self.redirects and self._depth == 0 and hasattr(self.fetcher, "check_redirect"):
             signals.extend(self._redirect_signals(domain, info))
 
@@ -2230,7 +2287,7 @@ class DomainGate:
             return [Signal("redirect", "ok", "redirect_to_known_retailer", {"to": final})]
         target = DomainGate(
             fetcher=self.fetcher, now=self.now, optional=False, allow=self.allow,
-            timeout=self.timeout, redirects=False, _depth=1,
+            timeout=self.timeout, redirects=False, trustpilot=False, _depth=1,
         ).evaluate(final)
         info["redirect_target_verdict"] = target.verdict
         info["redirect_target_age_days"] = target.age_days
@@ -2239,6 +2296,22 @@ class DomainGate:
         if target.verdict == "SKIP":
             sigs.append(Signal("redirect", "flag", "redirect_target_new_domain", detail))
         return sigs
+
+    def _trustpilot_signal(self, domain: str) -> Signal:
+        """One reputation signal. A failure here is ``unavailable``, never an exception."""
+        url = _tp.profile_url(domain)
+        try:
+            fn = getattr(self.fetcher, "lookup_trustpilot", None)
+            if not callable(fn):
+                rec: Any = {"unavailable": True, "error": "unsupported", "domain": domain, "profile_found": None, "profile_url": url}
+            else:
+                rec = fn(domain, timeout=min(self.timeout, _tp.TRUSTPILOT_TIMEOUT))
+            if not isinstance(rec, dict):
+                rec = {"unavailable": True, "error": "bad_result", "domain": domain, "profile_found": None, "profile_url": url}
+        except Exception:
+            rec = {"unavailable": True, "error": "error", "domain": domain, "profile_found": None, "profile_url": url}
+        assessed = _tp.assess_profile(rec)
+        return Signal(assessed["name"], assessed["level"], assessed["reason"], assessed["detail"])
 
     def _optional(self, domain: str, nameservers: list[str]) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -2320,7 +2393,7 @@ def _read_domains(args: list[str]) -> list[str]:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="Store-domain safety gate (v3): public registration, TLS, and mail-auth signals.",
+        description="Store-domain safety gate: public registration, TLS, and mail-auth signals, plus an optional Trustpilot check.",
         epilog="Advisory only. Results are domain signals, not a determination that any site is a scam. "
         "There may be false positives and negatives. No warranty (MIT). Verify before buying. See DISCLAIMER.md.",
     )
@@ -2332,6 +2405,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--refresh", action="store_true", help="Ignore cache and re-fetch")
     p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
     p.add_argument("--no-optional", action="store_true", help="Skip Wayback and ipinfo lookups")
+    p.add_argument(
+        "--trustpilot",
+        action="store_true",
+        help=(
+            "Opt-in Trustpilot reputation check for each domain (TrustScore, stars, "
+            "review count, claimed/verified when shown). Uses the public profile page, "
+            "or the official API when TRUSTPILOT_API_KEY is set. A block or timeout is "
+            "reported as unavailable and does not fail the other checks."
+        ),
+    )
     p.add_argument("--redirects", action="store_true", help="Follow redirects from the storefront and judge the target domain too")
     p.add_argument("--score", action="store_true", help="Add the 0-100 weighted score and BLOCK/REVIEW/PASS band")
     p.add_argument("--rdap-direct", action="store_true", help="Query registry RDAP servers from the IANA bootstrap and never rdap.org (kinder to rdap.org at volume)")
@@ -2364,6 +2447,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         now=now,
         optional=not args.no_optional,
         redirects=args.redirects,
+        trustpilot=args.trustpilot,
     )
     if args.rdap_direct:
         gate.fetcher.rdap_mode = "direct"
