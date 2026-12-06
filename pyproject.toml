@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "domain-gate"
-version = "3.0.0"
+version = "3.1.0"
 description = "Check whether an online store's domain looks safe to buy from: registration age, TLS and mail-auth evidence, as a CLI and an MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -40,7 +40,7 @@ domain-gate = "domain_gate:main"
 domain-gate-mcp = "domain_gate_mcp:main"
 
 [tool.setuptools]
-py-modules = ["domain_gate", "domain_gate_psl", "domain_gate_mcp"]
+py-modules = ["domain_gate", "domain_gate_psl", "domain_gate_mcp", "domain_gate_trustpilot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
